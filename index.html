@@ -121,6 +121,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 #editBar .row .btn { margin-top: 6px; padding: 8px 12px; font-size: 13px; }
 #kick.on { background: var(--accent); color: var(--outline); transform: scale(.95); }
 
+#replayBar { position: absolute; left: 0; right: 0; top: 56px; display: flex; align-items: center; justify-content: center; gap: 12px; z-index: 6; font-family: var(--font-display); font-size: 20px; text-shadow: 0 2px 0 var(--outline); pointer-events: none; }
+#replayBar span { background: rgba(0,0,0,.55); padding: 4px 12px; border-radius: 999px; letter-spacing: .08em; }
+#replayBar button { pointer-events: auto; border: 0; border-radius: 999px; padding: 9px 18px; background: var(--accent); color: var(--outline); font-weight: 800; font-size: 14px; cursor: pointer; }
+#replayBar button:disabled { opacity: .6; } #replayBar i { font-style: normal; opacity: .75; }
 #banner { position: absolute; left: 0; right: 0; top: 44%; transform: translateY(-50%); text-align: center; pointer-events: none; z-index: 4; }
 #bTitle { font-family: var(--font-display); font-size: clamp(36px, 11vmin, 68px); text-shadow: 0 4px 0 var(--outline); }
 #bSub { font-weight: 700; font-size: clamp(14px, 3.4vmin, 20px); text-shadow: 0 2px 0 var(--outline); }
@@ -267,6 +271,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
   <div id="dock" hidden></div>
   <div id="stickZone"><div id="stick" aria-label="Joystick"><div id="knob" class="rel"></div></div></div>
   <button id="kick" type="button" aria-label="Patear">PATEAR</button>
+  <div id="replayBar" hidden><span>REPETICIÓN</span><button id="skipRp" type="button">Omitir <i id="skipCnt"></i></button></div>
   <div id="banner" hidden><div id="bTitle"></div><div id="bSub"></div></div>
   <div id="toast" hidden></div>
 
@@ -308,7 +313,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
           <div id="pubList" class="publist"></div>
         </div>
       </div>
-      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 11 · c42e</p>
+      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 12 · 2406</p>
     </div>
   </div>
 
@@ -408,6 +413,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
     <div class="panel">
       <h2>Tu perfil</h2>
       <p class="sub">Tu nombre y tu ficha los ven tus amigos. Se guardan en este dispositivo.</p>
+      <p class="sub" id="myStats" style="margin-top:6px;line-height:1.5"></p>
       <form id="nameForm"><input id="nameIn" maxlength="20" autocomplete="off" placeholder="Tu nombre" aria-label="Tu nombre" style="width:100%;margin-top:14px;padding:12px;border-radius:12px;text-align:center;font-weight:800;font-size:18px;color:var(--ink);background:rgba(238,243,230,.08);border:2px solid rgba(238,243,230,.25);user-select:text;-webkit-user-select:text"><div class="lbl" style="margin-top:12px">Ficha (1–2 letras o números)</div>
         <input id="avIn" maxlength="2" autocomplete="off" placeholder="10" aria-label="Ficha" style="width:84px;padding:8px;border-radius:12px;text-align:center;font-weight:800;font-size:18px;color:var(--ink);background:rgba(238,243,230,.08);border:2px solid rgba(238,243,230,.25);user-select:text;-webkit-user-select:text">
         <div class="lbl">Color del texto</div><div class="sw" id="swT"></div>
@@ -704,6 +710,7 @@ let state = 'menu';            // menu | lobby | play | goal | over
 let mode = 'cpu';              // cpu | host | client
 let myName = '', level = 1, nCpu = 1, frames = 0, gTimer = 0, ko = false, kt = 'b', lastGoal = 'b', stepN = 0;
 const score = { b: 0, r: 0 };
+let oTimer = 0, statSaved = false;
 let lim = { mins: 0, goals: 5 }, sd = false, finish = false, paused = false, hist = [], gInfo = null, stats = [];
 /* Choque jugador-pelota: más bajo = la pelota queda más pegada al conducirla (HaxBall real ≈ .25). */
 const DRIB = .25;
@@ -992,9 +999,12 @@ function step() {
       if (score.b !== score.r) setState('over'); else { sd = true; updateClock(); toast('¡Gol de oro! El próximo gol gana'); }
     }
     if (state === 'play') { if (ball.x - ball.r > W) goal('b'); else if (ball.x + ball.r < 0) goal('r'); }
+  } else if (state === 'over' && mode === 'host' && --oTimer <= 0) {
+    lobbyBack();
   } else if (state === 'goal' && --gTimer <= 0) {
-    if (finish) setState('over');
-    else { kickoff(); setState('play'); }
+    if (rec.length >= 20) startReplay(); else endGoal();
+  } else if (state === 'replay' && (mode === 'host' || mode === 'cpu')) {
+    if (--rpTimer <= 0 || skipVotes() >= skipNeed()) endGoal();
   }
   if (mode === 'host' && (++stepN & 1) === 0) hostPublish();
 }
@@ -1147,11 +1157,12 @@ function computeRoster() {
   for (const q of peers) {
     const pr = q.presence, l = q.peer;
     if (q.kind !== 'viewer' || (pr.tm !== 'b' && pr.tm !== 'r' && pr.tm !== 's') || !isAuth(l) || banned.includes(l)) continue;
-    if (!(l in asg)) { asg[l] = pr.tm; tnSeen[l] = pr.tn; }
+    if (pr.pid) pidOf[l] = pr.pid;
+    if (!(l in asg)) { const g = pr.pid && gone[pr.pid]; if (g && Date.now() - g.t < 120000) { asg[l] = g.team; delete gone[pr.pid]; } else asg[l] = pr.tm; tnSeen[l] = pr.tn; }
     else if (pr.tn !== tnSeen[l]) { tnSeen[l] = pr.tn; if (!teamLock || q.isMe) asg[l] = pr.tm; }
     want.add(l);
   }
-  for (const l of Object.keys(asg)) if (!peers.some(q => q.peer === l)) { delete asg[l]; delete tnSeen[l]; }
+  for (const l of Object.keys(asg)) if (!peers.some(q => q.peer === l)) { if (pidOf[l]) gone[pidOf[l]] = { team: asg[l], t: Date.now() }; delete asg[l]; delete tnSeen[l]; }
   order = order.filter(l => want.has(l));
   for (const l of want) if (!order.includes(l)) order.push(l);
   for (const l of order) out[asg[l]].push(l);
@@ -1172,11 +1183,12 @@ function hostLobbyPublish(force) {
 function hostPublish() {
   const pl = [];
   for (const p of P) pl.push(R1(p.x), R1(p.y), R2(p.vx), R2(p.vy), p.in.kick ? 1 : 0);
-  pres({ N, ro, ...extra(), s: { seq: ++seq, ph: state, sd: sd ? 1 : 0, ko: ko ? 1 : 0, kt, pz: paused ? 1 : 0, gi: gInfo, st: stats.flat(), sc: [score.b, score.r], f: frames, gt: lastGoal, b: [R1(ball.x), R1(ball.y), R2(ball.vx), R2(ball.vy)], p: pl } });
+  pres({ N, ro, ...extra(), ri: rpId, rv: state === 'replay' ? [skipVotes(), skipNeed()] : 0, s: { seq: ++seq, ph: state, sd: sd ? 1 : 0, ko: ko ? 1 : 0, kt, pz: paused ? 1 : 0, gi: gInfo, st: stats.flat(), sc: [score.b, score.r], f: frames, gt: lastGoal, b: [R1(ball.x), R1(ball.y), R2(ball.vx), R2(ball.vy)], p: pl } });
 }
 function startOnline() {
   ro = computeRoster(); advertise(false); const me = myLabel(); build(ro.b.length, ro.r.length);
   for (const p of P) { const l = ro[p.team][p.slot]; p.label = l; p.owner = l === '' ? 'none' : (l === me ? 'local' : l); }
+  seatPid = {}; for (const p of P) { const q = p.label ? peerByLabel(p.label) : null; if (q && q.presence.pid) seatPid[p.team + ':' + p.slot] = q.presence.pid; }
   updateMyTeam(); beginMatch();
 }
 /* Controles del anfitrión */
@@ -1211,7 +1223,15 @@ function onPeersChange() {
     for (const l of Object.keys(echo)) if (!here.some(q => q.peer === l)) { delete echo[l]; ch = true; }
     if (ch) pres({ pe: Object.entries(echo) });
     if (state === 'lobby') hostLobbyPublish();
-    else for (const p of P) if (p.owner !== 'local' && p.owner !== 'none' && !peerByLabel(p.owner)) { p.owner = 'none'; p.label = ''; p.vx = 0; p.vy = 0; if (ro[p.team]) ro[p.team][p.slot] = ''; }
+    else {
+      for (const p of P) if (p.owner !== 'local' && p.owner !== 'none' && !peerByLabel(p.owner)) { p.owner = 'none'; p.label = ''; p.vx = 0; p.vy = 0; if (ro[p.team]) ro[p.team][p.slot] = ''; }
+      /* si vuelve alguien que se había cortado, retoma su jugador */
+      for (const q of here) {
+        const pid = q.presence.pid; if (!pid || q.isMe || P.some(p => p.owner === q.peer)) continue;
+        const p = P.find(x => x.owner === 'none' && seatPid[x.team + ':' + x.slot] === pid); if (!p) continue;
+        p.owner = q.peer; p.label = q.peer; if (ro[p.team]) ro[p.team][p.slot] = q.peer; toast((q.presence.nm || 'Un jugador') + ' volvió');
+      }
+    }
   }
   lobbyDirty = true; pollChat();
 }
@@ -1241,7 +1261,10 @@ function advertise(open) {
 }
 function sendPw(pw) { attemptN++; const n = attemptN; lastPw = pw; hashPw(roomCode, pw).then(h => pres({ pwh: h, pwn: n })); }
 let unPeers = null, lobbyDirty = true;
+const myPid = (() => { try { let v = localStorage.getItem('hbm-pid'); if (!v) { v = Math.random().toString(36).slice(2, 10); localStorage.setItem('hbm-pid', v); } return v; } catch (e) { return Math.random().toString(36).slice(2, 10); } })();
+let gone = {}, pidOf = {}, seatPid = {}, rejoining = false;
 function resetNet() {
+  gone = {}; pidOf = {}; seatPid = {};
   ok = new Set(); no = {}; att = {}; lastRo = ''; order = []; ro = { b: [], r: [], s: [] }; lastPres = null; hostSeenAt = 0; pickedOnce = false; lobbyDirty = true;
   asg = {}; tnSeen = {}; teamLock = false; banned = []; echo = {}; pgT = {}; myPing = 0; lastPg = 0; lastHP = null; migrated = false; becoming = false; paused = false;
 }
@@ -1250,23 +1273,37 @@ async function connect(code, asHost) {
   let r = L;
   try { if (!r) r = await claude.use('room'); } catch (e) {}
   L = r;
-  if (!r) { setMsg('Las salas online no están disponibles en esta vista. Abrí la página con tu cuenta, invitado por quien la publicó.'); return; }
+  if (!r) { setMsg('Las salas online no están disponibles en esta vista. Abrí la página con tu cuenta, invitado por quien la publicó.'); return false; }
   try { room = await r.join('cp-' + code.toLowerCase(), asHost); }
   catch (e) {
     room = null; const c = (e && e.code) || 'error';
-    setMsg(c === 'not_found' ? 'No encontré la sala ' + code + '. Fijate que el código esté bien y que siga abierta.' : c === 'timeout' ? 'No logré conectar con la sala ' + code + '. Probá de nuevo. [' + ((e && e.diag) || 'sin datos') + ']' : 'No pude entrar a la sala (' + c + ').'); return;
+    setMsg(c === 'not_found' ? 'No encontré la sala ' + code + '. Fijate que el código esté bien y que siga abierta.' : c === 'timeout' ? 'No logré conectar con la sala ' + code + '. Probá de nuevo. [' + ((e && e.diag) || 'sin datos') + ']' : 'No pude entrar a la sala (' + c + ').'); return false;
   }
   roomCode = code; locked = false; attemptN = 0; lastPw = ''; resetNet();
-  unPeers = room.onPeers(onPeersChange, () => leaveRoom('Se cortó la conexión con la sala.'));
+  unPeers = room.onPeers(onPeersChange, () => { if (mode === 'client') tryRejoin(); else leaveRoom('Se cortó la conexión con la sala.'); });
   if (asHost) {
     mode = 'host'; N = 1; setMap(1); build(1, 1); lim = { mins: cfg.mins, goals: cfg.goals }; isPriv = cfg.priv; pwHash = cfg.priv ? await hashPw(code, cfg.pw) : '';
-    pres({ nm: myName, av: avArr(), tm: 'b', h: 1 }); setState('lobby'); setTimeout(() => hostLobbyPublish(true), 150);
+    pres({ nm: myName, av: avArr(), tm: 'b', h: 1, pid: myPid }); setState('lobby'); setTimeout(() => hostLobbyPublish(true), 150);
   } else {
     mode = 'client'; joinDeadline = performance.now() + 8000;
-    pres({ nm: myName, av: avArr(), tm: 's', tn: ++teamN }); setState('lobby');
+    pres({ nm: myName, av: avArr(), tm: 's', tn: ++teamN, pid: myPid }); setState('lobby');
   }
+  return true;
+}
+async function tryRejoin() {
+  if (rejoining || mode !== 'client' || !roomCode) return;
+  rejoining = true; const code = roomCode;
+  try { if (unPeers) unPeers(); } catch (e) {}
+  try { if (room) room.leave().catch(() => {}); } catch (e) {}
+  unPeers = null; room = null; toast('Se cortó la conexión. Reconectando…');
+  let ok = false;
+  for (let n = 0; n < 3 && rejoining && !ok; n++) { ok = await connect(code, false); if (!ok && rejoining) await new Promise(r => setTimeout(r, 2000)); }
+  const still = rejoining; rejoining = false;
+  if (!still) { try { if (room) room.leave(); } catch (e) {} return; }
+  if (!ok) leaveRoom('No pude reconectar con la sala.'); else toast('Reconectado');
 }
 function leaveRoom(msg) {
+  rejoining = false;
   try { if (unPeers) unPeers(); } catch (e) {}
   try { if (room) room.leave().catch(() => {}); } catch (e) {}
   advertise(false); unPeers = null; room = null; locked = false; $('pwBox').hidden = true; $('hostBox').hidden = true; cfg.pw = ''; lastPw = ''; chatReset(); resetNet(); mode = 'cpu'; myTeam = 'b'; sid = null;
@@ -1281,6 +1318,7 @@ function applyHost(pr) {
   if (isPriv && !(Array.isArray(pr.ok) && pr.ok.includes(meL))) { showPw(!!(pr.no && attemptN > 0 && pr.no[meL] === attemptN)); return; }
   if (locked) { locked = false; $('pwBox').hidden = true; }
   lastHP = pr;
+  if (pr.ri !== undefined) { rpId = pr.ri | 0; rpVotes = Array.isArray(pr.rv) ? pr.rv : rpVotes; if (state === 'replay') updateReplayUI(); }
   if (pr.ro) { ro = pr.ro; if (!Array.isArray(ro.s)) ro.s = []; }
   if (pr.N && pr.N !== N) { N = pr.N; setMap(N); }
   const nb = (ro.b || []).length, nr = (ro.r || []).length;
@@ -1303,7 +1341,7 @@ function applyHost(pr) {
     if (pred && P[k] === me) reconcile(P[k], s.p[o], s.p[o + 1], s.p[o + 2], s.p[o + 3]);
     else setEnt(P[k], s.p[o], s.p[o + 1], s.p[o + 2], s.p[o + 3], s.p[o + 4]);
   }
-  if (['lobby', 'play', 'goal', 'over'].includes(s.ph) && s.ph !== state) setState(s.ph);
+  if (['lobby', 'play', 'goal', 'replay', 'over'].includes(s.ph) && s.ph !== state) setState(s.ph);
   else lobbyDirty = true;
   if (score.b + score.r > prev) beep(659, .2, 'triangle', .07);
   setPauseUI(); updateClock(); updateHud();
@@ -1387,7 +1425,7 @@ function clientTick(t) {
   else if (!hostSeenAt) { if (t > joinDeadline) leaveRoom('No encontré la sala ' + roomCode + '.'); return; }
   else if (t - hostSeenAt > 1500) {
     if (lastHP && !locked && electMe()) { becomeHost(); return; }
-    if (t - hostSeenAt > 7000) { leaveRoom('El anfitrión se fue.'); return; }
+    if (t - hostSeenAt > 7000) { tryRejoin(); return; }
   }
   if (t - lastPg > 2500) { lastPg = t; pgN++; pgT[pgN] = t; delete pgT[pgN - 6]; pres({ pg: pgN, pn: myPing }); }
   if (state === 'play' || state === 'goal') {
@@ -1442,7 +1480,7 @@ function bubble(p, v) {
 /* No dejar que se apague la pantalla durante la partida (si el navegador lo permite). */
 let wl = null;
 async function wakeSync() {
-  const want = state === 'play' || state === 'goal';
+  const want = state === 'play' || state === 'goal' || state === 'replay';
   try {
     if (want && !wl && navigator.wakeLock) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => { wl = null; }); }
     else if (!want && wl) { const w = wl; wl = null; await w.release(); }
@@ -1458,7 +1496,7 @@ function renderStats() {
   for (const r of rows) mkRow('', pname(r.p) + (r.o ? ' (' + r.o + ' en contra)' : ''), r.g, r.a, r.p.team === 'b' ? K.blue : K.red);
 }
 function setPauseUI() {
-  const ig = state === 'play' || state === 'goal';
+  const ig = state === 'play' || state === 'goal' || state === 'replay';
   $('zoomB').hidden = !ig; $('qBtn').hidden = !(ig && mode !== 'cpu'); if ($('qBtn').hidden) $('qPanel').hidden = true;
   $('pzTag').hidden = !(paused && (state === 'play'));
   const h = mode === 'host'; $('hPause').textContent = paused ? 'Reanudar' : 'Pausar';
@@ -1486,13 +1524,18 @@ function colors() {
 }
 const isHost = () => mode !== 'client';
 function setState(s) {
-  state = s;
-  const inGame = s === 'play' || s === 'goal' || s === 'over';
+  const prev = state; state = s;
+  if (s === 'play' && prev !== 'goal' && prev !== 'play') statSaved = false;
+  if (s === 'play' && prev !== 'play') { rec = []; recAcc = 0; }
+  if (s === 'goal') recGoalN = 0;
+  if (s === 'replay') { rpF = rec.slice(-130); rpT = 0; mySkId = -1; updateReplayUI(); }
+  $('replayBar').hidden = s !== 'replay';
+  const inGame = s === 'play' || s === 'goal' || s === 'replay' || s === 'over';
   $('menu').hidden = s !== 'menu';
   $('lobby').hidden = s !== 'lobby';
   $('over').hidden = s !== 'over';
   $('banner').hidden = s !== 'goal';
-  $('quit').hidden = !(s === 'play' || s === 'goal');
+  $('quit').hidden = !(s === 'play' || s === 'goal' || s === 'replay');
   $('chat').hidden = !(mode !== 'cpu' && s !== 'menu'); $('chat').classList.toggle('game', s !== 'lobby');
   $('chatLog').scrollTop = $('chatLog').scrollHeight;
   if (s === 'goal') {
@@ -1501,12 +1544,12 @@ function setState(s) {
     $('bSub').textContent = goalText() || (who === myTeam ? 'Gol de tu equipo' : 'Gol del rival');
   }
   if (s === 'over') {
-    renderStats();
+    renderStats(); saveMatchStats(); oTimer = 900;
     const won = score.b === score.r ? null : (score.b > score.r ? 'b' : 'r') === myTeam;
     $('overTitle').textContent = won ? '¡Ganaron!' : 'Perdieron'; $('overTitle').style.color = won ? K.blue : K.red;
     $('overScore').textContent = (myTeam === 'b' ? score.b : score.r) + ' - ' + (myTeam === 'b' ? score.r : score.b);
-    $('again').hidden = !isHost(); $('toMenu').textContent = mode === 'cpu' ? 'Menú' : 'Salir';
-    $('overMsg').textContent = isHost() ? '' : 'Esperando que el anfitrión arme la revancha.';
+    $('again').hidden = !isHost(); $('again').textContent = mode === 'cpu' ? 'Revancha' : 'Volver a la sala'; $('toMenu').textContent = mode === 'cpu' ? 'Menú' : 'Salir';
+    $('overMsg').textContent = mode === 'cpu' ? '' : 'Volvés a la sala en unos segundos…';
   }
   if (s === 'lobby') lobbyDirty = true;
   setPauseUI(); wakeSync(); if (s !== 'play' && s !== 'goal') $('hostBox').hidden = true;
@@ -1618,6 +1661,61 @@ $('slS').addEventListener('change', saveUi); $('slK').addEventListener('change',
 $('start').addEventListener('click', () => { if (mode === 'host' && (ro.b || []).length && (ro.r || []).length) startOnline(); });
 function lobbyBack() { setState('lobby'); hostLobbyPublish(true); }
 
+/* ---------- Repetición del gol ---------- */
+const REC_HZ = 30, REC_MAX = 150;
+let rec = [], recAcc = 0, recGoalN = 0, rpF = [], rpT = 0, rpId = 0, rpTimer = 0, hostSkip = false, mySkId = -1, rpVotes = [0, 1];
+function recTick(dt) {
+  if (paused || !(state === 'play' || (state === 'goal' && recGoalN < 22))) return;
+  recAcc += dt; if (recAcc < 1 / REC_HZ) return; recAcc -= 1 / REC_HZ; if (recAcc > 1 / REC_HZ) recAcc = 0;
+  if (state === 'goal') recGoalN++;
+  const f = [ball.x, ball.y]; for (const p of P) f.push(p.x, p.y);
+  rec.push(f); if (rec.length > REC_MAX) rec.shift();
+}
+const humanLabels = () => [...(ro.b || []), ...(ro.r || [])].filter(l => l && (l === myLabel() || peerByLabel(l)));
+function skipNeed() { if (mode === 'cpu') return 1; const n = Math.max(1, humanLabels().length); return n <= 2 ? n : n - 1; }
+function skipVotes() {
+  if (mode === 'cpu') return hostSkip ? 1 : 0;
+  let v = 0; for (const l of humanLabels()) { if (l === myLabel()) { if (hostSkip) v++; } else { const q = peerByLabel(l); if (q && q.presence.sk === rpId) v++; } }
+  return v;
+}
+function startReplay() { rpId++; hostSkip = false; setState('replay'); rpTimer = Math.ceil(Math.max(1, rpF.length - 1) / REC_HZ * 60) + 40; }
+function endGoal() { if (finish) setState('over'); else { kickoff(); setState('play'); } }
+function updateReplayUI() {
+  const host = mode === 'host' || mode === 'cpu', v = host ? skipVotes() : (rpVotes[0] | 0), n = host ? skipNeed() : (rpVotes[1] | 0);
+  const mine = host ? hostSkip : mySkId === rpId;
+  $('skipCnt').textContent = n > 1 ? '(' + v + '/' + n + ')' : ''; $('skipRp').disabled = mine;
+}
+$('skipRp').addEventListener('click', () => {
+  if (mode === 'host' || mode === 'cpu') hostSkip = true; else { mySkId = rpId; pres({ sk: rpId }); }
+  updateReplayUI();
+});
+function replayPose() {
+  if (state !== 'replay' || rpF.length < 2) return null;
+  const idx = Math.min(rpF.length - 1.001, rpT * REC_HZ), i = Math.floor(idx), a = rpF[i], b = rpF[i + 1], k = idx - i;
+  const keep = [ball.x, ball.y]; for (const p of P) keep.push(p.x, p.y);
+  const mix = n => a[n] + (b[n] - a[n]) * k;
+  ball.x = mix(0); ball.y = mix(1);
+  for (let j = 0; j < P.length; j++) if (a.length > 3 + 2 * j && b.length > 3 + 2 * j) { P[j].x = mix(2 + 2 * j); P[j].y = mix(3 + 2 * j); }
+  return keep;
+}
+function restorePose(k) { if (!k) return; ball.x = k[0]; ball.y = k[1]; for (let j = 0; j < P.length; j++) { P[j].x = k[2 + 2 * j]; P[j].y = k[3 + 2 * j]; } }
+
+/* ---------- Estadísticas guardadas en este dispositivo ---------- */
+const SKEY = 'hbm-stats';
+function loadSt() { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } }
+function saveMatchStats() {
+  if (statSaved) return; statSaved = true;
+  const l = myLabel(), i = P.findIndex(p => p.owner === 'local' || (l && p.label === l)); if (i < 0 || !P[i].team) return;
+  const team = P[i].team, won = score.b !== score.r && (score.b > score.r ? 'b' : 'r') === team, k = mode === 'cpu' ? 'cpu' : 'amigos';
+  const all = loadSt(), o = all[k] || { m: 0, w: 0, g: 0, a: 0 }, s = stats[i] || [0, 0, 0];
+  o.m++; if (won) o.w++; o.g += s[0] | 0; o.a += s[1] | 0; all[k] = o;
+  try { localStorage.setItem(SKEY, JSON.stringify(all)); } catch (e) {}
+}
+function showMyStats() {
+  const all = loadSt(), row = (t, o) => o && o.m ? '<b>' + t + '</b>: ' + o.m + ' partidos · ' + Math.round(o.w / o.m * 100) + '% victorias · ' + o.g + ' goles · ' + o.a + ' asistencias' : '<b>' + t + '</b>: todavía sin partidos';
+  $('myStats').innerHTML = row('Con amigos', all.amigos) + '<br>' + row('Contra la CPU', all.cpu);
+}
+
 let dragging = false;
 function dragSetup(li, l) {
   li.classList.add('drag');
@@ -1705,7 +1803,7 @@ function updateCam() {
   updateScale();
   const hx = aL / 2 / scale, hy = aS / 2 / scale;
   const minX = -GD - 14, maxX = W + GD + 14, minY = -14, maxY = H + 14;
-  const fo = P.find(p => p.owner === 'local') || myDisc() || ball;
+  const fo = state === 'replay' ? ball : (P.find(p => p.owner === 'local') || myDisc() || ball);
   const tx = maxX - minX <= 2 * hx ? W / 2 : Math.max(minX + hx, Math.min(maxX - hx, fo.x));
   const ty = maxY - minY <= 2 * hy ? H / 2 : Math.max(minY + hy, Math.min(maxY - hy, fo.y));
   if (camSnap) { cam.x = tx; cam.y = ty; camSnap = false; } else { cam.x += (tx - cam.x) * .14; cam.y += (ty - cam.y) * .14; }
@@ -1773,15 +1871,16 @@ function frame(t) {
   if (mode === 'client') {
     clientTick(t);
     if (state === 'play' && !paused) { pacc += dt; while (pacc >= 1 / 60) { predictStep(); pacc -= 1 / 60; } } else pacc = 0;
-    if (state === 'play' || state === 'goal') smooth();
-  } else if (state === 'play' || state === 'goal') {
+    if (state === 'play' || state === 'goal' || state === 'replay') smooth();
+  } else if (state === 'play' || state === 'goal' || state === 'replay' || (state === 'over' && mode === 'host')) {
     acc += dt;
     while (acc >= 1 / 60) { step(); acc -= 1 / 60; }
     if (state === 'play') updateHud();
   }
   if (state === 'menu' && L && t - lastLg > 4000) { lastLg = t; lgN++; lgT[lgN] = t; delete lgT[lgN - 6]; L.presence({ lg: lgN }).catch(() => {}); }
   if (lobbyDirty && state === 'lobby') { lobbyDirty = false; renderLobby(); }
-  updateCam(); draw();
+  recTick(dt); if (state === 'replay') { rpT += dt; if (mode !== 'client') updateReplayUI(); }
+  const kp = replayPose(); updateCam(); draw(); restorePose(kp);
 }
 
 /* ---------- Nombre ---------- */
@@ -1802,7 +1901,7 @@ function drawAvPrev() {
   mkSw('swT', 'tc', false); mkSw('swR', 'rc', true);
   $('avIn').addEventListener('input', drawAvPrev);
 })();
-function openName() { $('nameIn').value = myName; $('avIn').value = myAv.t; tmpAv = { tc: myAv.tc, rc: myAv.rc }; drawAvPrev(); $('nameBox').hidden = false; setTimeout(() => $('nameIn').focus(), 50); }
+function openName() { showMyStats(); $('nameIn').value = myName; $('avIn').value = myAv.t; tmpAv = { tc: myAv.tc, rc: myAv.rc }; drawAvPrev(); $('nameBox').hidden = false; setTimeout(() => $('nameIn').focus(), 50); }
 $('nameForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('nameIn').value.replace(/\s+/g, ' ').trim().slice(0, 20);
