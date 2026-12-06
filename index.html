@@ -128,6 +128,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 #banner { position: absolute; left: 0; right: 0; top: 44%; transform: translateY(-50%); text-align: center; pointer-events: none; z-index: 4; }
 #bTitle { font-family: var(--font-display); font-size: clamp(36px, 11vmin, 68px); text-shadow: 0 4px 0 var(--outline); }
 #bSub { font-weight: 700; font-size: clamp(14px, 3.4vmin, 20px); text-shadow: 0 2px 0 var(--outline); }
+#otBanner { position: absolute; left: 0; right: 0; top: 40%; transform: translateY(-50%); text-align: center; pointer-events: none; z-index: 5; font-family: var(--font-display); font-size: clamp(32px, 10vmin, 62px); color: var(--accent, #ffd23f); text-shadow: 0 4px 0 var(--outline); }
+#otBanner.pop { animation: otpop .5s ease-out; }
+@keyframes otpop { from { transform: translateY(-50%) scale(.4); opacity: 0; } to { transform: translateY(-50%) scale(1); opacity: 1; } }
+.stbox { margin-top: 12px; padding: 10px; border-radius: 12px; background: rgba(238, 243, 230, .06); }
+.stbox h4 { margin: 0 0 8px; font-size: 14px; }
+.stgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.stgrid b { display: block; font-size: 20px; } .stgrid span { font-size: 10px; opacity: .75; }
 #toast {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8; max-width: 90%;
   padding: 8px 14px; border-radius: 10px; background: var(--panel); font-size: 13px; font-weight: 700; text-align: center;
@@ -274,6 +281,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
   <div id="replayBar" hidden><span>REPETICIÓN</span><button id="skipRp" type="button">Omitir <i id="skipCnt"></i></button></div>
   <div id="banner" hidden><div id="bTitle"></div><div id="bSub"></div></div>
   <div id="toast" hidden></div>
+  <div id="otBanner" hidden>¡Tiempo Extra!</div>
 
   <div id="menu" class="overlay">
     <div class="panel wider">
@@ -282,7 +290,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
         <button class="namechip" id="rename" type="button"><span id="who"></span><b>Perfil</b></button>
         <button class="namechip" id="hudEditBtn" type="button"><span>Controles</span><b>Ajustar</b></button>
       </div>
-      <p class="sub desc">Joystick a la izquierda, botón de patear a la derecha. Gana el primero a 5.</p>
+      <p class="sub desc">Joystick a la izquierda, botón de patear a la derecha. Partidos de 3 minutos: gana el primero a 5 o el que vaya arriba al final; si empatan, tiempo extra.</p>
       <div class="cols cols3">
         <div class="col">
           <h3>Contra la CPU</h3>
@@ -301,7 +309,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
           <button class="btn" id="play" type="button">Jugar</button>
         </div>
         <div class="col">
-          <h3>Con amigos</h3>
+          <h3>Partidos reales</h3>
           <div class="lbl">Sala nueva</div>
           <button class="btn ghost" id="create" type="button" style="margin-top:0">Crear sala</button>
           <div class="lbl">Tengo un código</div>
@@ -313,7 +321,17 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
           <div id="pubList" class="publist"></div>
         </div>
       </div>
-      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 12 · 2406</p>
+      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 13 · 20f9</p>
+      <button class="btn ghost" id="statsBtn" type="button" style="margin-top:10px;width:auto;padding:8px 22px;font-size:14px">Estadísticas</button>
+    </div>
+  </div>
+
+  <div id="statsBox" class="overlay" style="z-index:9" hidden>
+    <div class="panel">
+      <h2>Tus estadísticas</h2>
+      <div id="statsBody"></div>
+      <p class="sub" style="font-size:11px;margin-top:8px">Se guardan en este dispositivo.</p>
+      <button class="btn" id="statsClose" type="button">Cerrar</button>
     </div>
   </div>
 
@@ -413,8 +431,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
     <div class="panel">
       <h2>Tu perfil</h2>
       <p class="sub">Tu nombre y tu ficha los ven tus amigos. Se guardan en este dispositivo.</p>
-      <p class="sub" id="myStats" style="margin-top:6px;line-height:1.5"></p>
-      <form id="nameForm"><input id="nameIn" maxlength="20" autocomplete="off" placeholder="Tu nombre" aria-label="Tu nombre" style="width:100%;margin-top:14px;padding:12px;border-radius:12px;text-align:center;font-weight:800;font-size:18px;color:var(--ink);background:rgba(238,243,230,.08);border:2px solid rgba(238,243,230,.25);user-select:text;-webkit-user-select:text"><div class="lbl" style="margin-top:12px">Ficha (1–2 letras o números)</div>
+            <form id="nameForm"><input id="nameIn" maxlength="20" autocomplete="off" placeholder="Tu nombre" aria-label="Tu nombre" style="width:100%;margin-top:14px;padding:12px;border-radius:12px;text-align:center;font-weight:800;font-size:18px;color:var(--ink);background:rgba(238,243,230,.08);border:2px solid rgba(238,243,230,.25);user-select:text;-webkit-user-select:text"><div class="lbl" style="margin-top:12px">Ficha (1–2 letras o números)</div>
         <input id="avIn" maxlength="2" autocomplete="off" placeholder="10" aria-label="Ficha" style="width:84px;padding:8px;border-radius:12px;text-align:center;font-weight:800;font-size:18px;color:var(--ink);background:rgba(238,243,230,.08);border:2px solid rgba(238,243,230,.25);user-select:text;-webkit-user-select:text">
         <div class="lbl">Color del texto</div><div class="sw" id="swT"></div>
         <div class="lbl">Color del borde</div><div class="sw" id="swR"></div>
@@ -682,6 +699,7 @@ const MAPS = [
   { W: 1200, H: 540, GH: 80, GD: 34, CR: 80 }
 ];
 let W = 740, H = 340, GD = 30, GH = 64, GT = 0, GB = 0, CR = 75;
+const GM = 3.5;   // la pelota (con su borde) tiene que pasar ENTERA la línea, que también tiene grosor
 const PR = 15, BR = 10, MAXV = 9, VIEWW = 860;
 const TAGS = ['10', '9', '7', '8', '11', '6', '5', '4', '3', '2'];
 const cam = { x: 0, y: 0 };
@@ -711,7 +729,7 @@ let mode = 'cpu';              // cpu | host | client
 let myName = '', level = 1, nCpu = 1, frames = 0, gTimer = 0, ko = false, kt = 'b', lastGoal = 'b', stepN = 0;
 const score = { b: 0, r: 0 };
 let oTimer = 0, statSaved = false;
-let lim = { mins: 0, goals: 5 }, sd = false, finish = false, paused = false, hist = [], gInfo = null, stats = [];
+let lim = { mins: 0, goals: 5 }, sd = false, tup = false, finish = false, paused = false, hist = [], gInfo = null, stats = [];
 /* Choque jugador-pelota: más bajo = la pelota queda más pegada al conducirla (HaxBall real ≈ .25). */
 const DRIB = .25;
 try {
@@ -900,7 +918,7 @@ function botInput(p) {
 /* ---------- Física ---------- */
 function collide(a, b, e) {
   const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
-  if (d2 >= rr * rr || d2 === 0) return;
+  if (d2 >= rr * rr || d2 === 0) return false;
   const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, tot = a.im + b.im, ov = rr - d;
   a.x -= nx * ov * a.im / tot; a.y -= ny * ov * a.im / tot;
   b.x += nx * ov * b.im / tot; b.y += ny * ov * b.im / tot;
@@ -910,6 +928,7 @@ function collide(a, b, e) {
     a.vx -= j * a.im * nx; a.vy -= j * a.im * ny;
     b.vx += j * b.im * nx; b.vy += j * b.im * ny;
   }
+  return true;
 }
 function hitSeg(b, s, e) {
   const [x1, y1, x2, y2] = s, dx = x2 - x1, dy = y2 - y1;
@@ -917,11 +936,12 @@ function hitSeg(b, s, e) {
   t = Math.max(0, Math.min(1, t));
   const px = x1 + dx * t, py = y1 + dy * t;
   let nx = b.x - px, ny = b.y - py; const d = Math.hypot(nx, ny);
-  if (d >= b.r) return;
+  if (d >= b.r) return false;
   if (d === 0) { nx = 0; ny = -1; } else { nx /= d; ny /= d; }
   b.x = px + nx * b.r; b.y = py + ny * b.r;
   const vn = b.vx * nx + b.vy * ny;
   if (vn < 0) { b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; }
+  return true;
 }
 function clampPlayer(p) {
   if (p.x < p.r) { p.x = p.r; if (p.vx < 0) p.vx *= -.25; }
@@ -987,18 +1007,18 @@ function step() {
     if (ko) koClamp(p);
     clampPlayer(p);
   }
-  for (const q of posts) collide(ball, q, .6);
-  for (const s of segs) hitSeg(ball, s, .55);
+  let wall = false;
+  for (const q of posts) if (collide(ball, q, .6)) wall = true;
+  for (const s of segs) if (hitSeg(ball, s, .55)) wall = true;
   const sp = Math.hypot(ball.vx, ball.vy);
   if (sp > MAXV) { ball.vx *= MAXV / sp; ball.vy *= MAXV / sp; }
   if (ko && Math.hypot(ball.x - W / 2, ball.y - H / 2) > 2) ko = false;
 
   if (playing) {
     if (++frames % 60 === 0) updateClock();
-    if (lim.mins && !sd && frames >= lim.mins * 3600) {
-      if (score.b !== score.r) setState('over'); else { sd = true; updateClock(); toast('¡Gol de oro! El próximo gol gana'); }
-    }
-    if (state === 'play') { if (ball.x - ball.r > W) goal('b'); else if (ball.x + ball.r < 0) goal('r'); }
+    if (lim.mins && !sd && !tup && frames >= lim.mins * 3600) tup = true;   // se acabó el tiempo: espera a que la pelota toque una pared
+    if (state === 'play') { if (ball.x - ball.r > W + GM) goal('b'); else if (ball.x + ball.r < -GM) goal('r'); }
+    if (tup && wall && state === 'play') { tup = false; if (score.b !== score.r) setState('over'); else startOT(); }
   } else if (state === 'over' && mode === 'host' && --oTimer <= 0) {
     lobbyBack();
   } else if (state === 'goal' && --gTimer <= 0) {
@@ -1011,7 +1031,7 @@ function step() {
 
 /* ---------- Partido ---------- */
 function goal(who) {
-  score[who]++; finish = sd || score[who] >= lim.goals; lastGoal = who; kt = who === 'b' ? 'r' : 'b';   // saca el que recibió el gol
+  score[who]++; finish = sd || score[who] >= lim.goals || (tup && score.b !== score.r); lastGoal = who; kt = who === 'b' ? 'r' : 'b';   // saca el que recibió el gol
   gInfo = null;
   if (hist.length) { const s0 = hist[0], a = hist[1] && hist[1].team === who && s0.team === who ? hist[1] : null; gInfo = [P.indexOf(s0), a ? P.indexOf(a) : -1, s0.team === who ? 0 : 1]; }
   if (gInfo) { const k0 = stats[gInfo[0]]; if (k0) k0[gInfo[2] ? 2 : 0]++; if (gInfo[1] >= 0 && stats[gInfo[1]]) stats[gInfo[1]][1]++; }
@@ -1019,12 +1039,16 @@ function goal(who) {
   beep(523, .12, 'triangle', .07); setTimeout(() => beep(659, .12, 'triangle', .07), 120); setTimeout(() => beep(784, .22, 'triangle', .07), 240);
   vib(60);
 }
+function startOT() {
+  tup = false; sd = true; frames = 0; kt = Math.random() < .5 ? 'b' : 'r';
+  kickoff(); updateClock(); showOT(); beep(523, .25, 'triangle', .08);
+}
 function beginMatch() {
-  score.b = 0; score.r = 0; paused = false; stats = P.map(() => [0, 0, 0]); frames = 0; sd = false; finish = false; kt = Math.random() < .5 ? 'b' : 'r';
+  score.b = 0; score.r = 0; paused = false; stats = P.map(() => [0, 0, 0]); frames = 0; sd = false; tup = false; finish = false; kt = Math.random() < .5 ? 'b' : 'r';
   kickoff(); setState('play'); beep(440, .08);
 }
 function startCpu() {
-  mode = 'cpu'; lim = { mins: 0, goals: 5 }; N = nCpu; setMap(nCpu); build(nCpu, nCpu);
+  mode = 'cpu'; lim = { mins: 3, goals: 5 }; N = nCpu; setMap(nCpu); build(nCpu, nCpu);
   for (const p of P) { p.owner = 'bot'; p.label = ''; }
   P[0].owner = 'local'; P[0].label = 'me';
   beginMatch();
@@ -1331,7 +1355,7 @@ function applyHost(pr) {
   }
   const prev = score.b + score.r;
   if (s.sc) { score.b = s.sc[0]; score.r = s.sc[1]; }
-  sd = !!s.sd; ko = !!s.ko; kt = s.kt || 'b'; frames = s.f || 0; lastGoal = s.gt || 'b';
+  const wasSd = sd; sd = !!s.sd; ko = !!s.ko; kt = s.kt || 'b'; frames = s.f || 0; lastGoal = s.gt || 'b';
   paused = !!s.pz; gInfo = Array.isArray(s.gi) ? s.gi : null;
   if (Array.isArray(s.st)) { stats = []; for (let i = 0; i + 2 < s.st.length; i += 3) stats.push([s.st[i], s.st[i + 1], s.st[i + 2]]); }
   if (s.b) setEnt(ball, s.b[0], s.b[1], s.b[2], s.b[3], 0);
@@ -1344,6 +1368,7 @@ function applyHost(pr) {
   if (['lobby', 'play', 'goal', 'replay', 'over'].includes(s.ph) && s.ph !== state) setState(s.ph);
   else lobbyDirty = true;
   if (score.b + score.r > prev) beep(659, .2, 'triangle', .07);
+  if (sd && !wasSd && s.ph === 'play') { showOT(); beep(523, .25, 'triangle', .08); }
   setPauseUI(); updateClock(); updateHud();
 }
 let bLoc = 0, pArm = 0, pLatch = false, kSeq = 0, prevK = false;
@@ -1508,12 +1533,14 @@ setInterval(() => { if (mode === 'client') setPauseUI(); }, 1000);
 /* ---------- Interfaz ---------- */
 function setMsg(t) { $('msg').textContent = t || ''; }
 let toastT = 0;
+let otT = 0;
+function showOT() { const e = $('otBanner'); e.hidden = false; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); clearTimeout(otT); otT = setTimeout(() => { e.hidden = true; }, 2600); }
 function toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { e.hidden = true; }, 2200); }
 function updateHud() { $('sL').textContent = myTeam === 'b' ? score.b : score.r; $('sR').textContent = myTeam === 'b' ? score.r : score.b; }
 function updateClock() {
   const s = Math.floor(frames / 60), el = $('clock');
   if (!lim.mins) { el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); return; }
-  if (sd) { el.textContent = 'GOL DE ORO'; return; }
+  if (sd) { el.textContent = '+' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); return; }
   const r = Math.max(0, lim.mins * 60 - s);
   el.textContent = Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0');
 }
@@ -1679,7 +1706,7 @@ function skipVotes() {
   return v;
 }
 function startReplay() { rpId++; hostSkip = false; setState('replay'); rpTimer = Math.ceil(Math.max(1, rpF.length - 1) / REC_HZ * 60) + 40; }
-function endGoal() { if (finish) setState('over'); else { kickoff(); setState('play'); } }
+function endGoal() { if (finish) setState('over'); else if (tup) { startOT(); setState('play'); } else { kickoff(); setState('play'); } }
 function updateReplayUI() {
   const host = mode === 'host' || mode === 'cpu', v = host ? skipVotes() : (rpVotes[0] | 0), n = host ? skipNeed() : (rpVotes[1] | 0);
   const mine = host ? hostSkip : mySkId === rpId;
@@ -1712,9 +1739,14 @@ function saveMatchStats() {
   try { localStorage.setItem(SKEY, JSON.stringify(all)); } catch (e) {}
 }
 function showMyStats() {
-  const all = loadSt(), row = (t, o) => o && o.m ? '<b>' + t + '</b>: ' + o.m + ' partidos · ' + Math.round(o.w / o.m * 100) + '% victorias · ' + o.g + ' goles · ' + o.a + ' asistencias' : '<b>' + t + '</b>: todavía sin partidos';
-  $('myStats').innerHTML = row('Con amigos', all.amigos) + '<br>' + row('Contra la CPU', all.cpu);
+  const all = loadSt(), box = (t, o) => {
+    o = o && o.m ? o : { m: 0, w: 0, g: 0, a: 0 };
+    return '<div class="stbox"><h4>' + t + '</h4><div class="stgrid"><div><b>' + o.m + '</b><span>Partidos</span></div><div><b>' + (o.m ? Math.round(o.w / o.m * 100) + '%' : '–') + '</b><span>Victorias</span></div><div><b>' + o.g + '</b><span>Goles</span></div><div><b>' + o.a + '</b><span>Asistencias</span></div></div></div>';
+  };
+  $('statsBody').innerHTML = box('Partidos contra CPU', all.cpu) + box('Partidos reales', all.amigos);
 }
+$('statsBtn').addEventListener('click', () => { showMyStats(); $('statsBox').hidden = false; });
+$('statsClose').addEventListener('click', () => { $('statsBox').hidden = true; });
 
 let dragging = false;
 function dragSetup(li, l) {
@@ -1901,7 +1933,7 @@ function drawAvPrev() {
   mkSw('swT', 'tc', false); mkSw('swR', 'rc', true);
   $('avIn').addEventListener('input', drawAvPrev);
 })();
-function openName() { showMyStats(); $('nameIn').value = myName; $('avIn').value = myAv.t; tmpAv = { tc: myAv.tc, rc: myAv.rc }; drawAvPrev(); $('nameBox').hidden = false; setTimeout(() => $('nameIn').focus(), 50); }
+function openName() { $('nameIn').value = myName; $('avIn').value = myAv.t; tmpAv = { tc: myAv.tc, rc: myAv.rc }; drawAvPrev(); $('nameBox').hidden = false; setTimeout(() => $('nameIn').focus(), 50); }
 $('nameForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('nameIn').value.replace(/\s+/g, ' ').trim().slice(0, 20);
