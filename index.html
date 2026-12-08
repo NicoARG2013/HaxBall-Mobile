@@ -320,7 +320,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
           <div id="pubList" class="publist"></div>
         </div>
       </div>
-      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 16 · 723a</p>
+      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 17 · 6207</p>
       <button class="btn ghost" id="statsBtn" type="button" style="margin-top:10px;width:auto;padding:8px 22px;font-size:14px">Estadísticas</button>
     </div>
   </div>
@@ -380,6 +380,10 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
           <div class="step"><button type="button" id="mMin" aria-label="Menos tiempo">−</button><b id="vMin"></b><button type="button" id="pMin" aria-label="Más tiempo">+</button></div>
           <div class="lbl">Goles máximos</div>
           <div class="step"><button type="button" id="mGoal" aria-label="Menos goles">−</button><b id="vGoal"></b><button type="button" id="pGoal" aria-label="Más goles">+</button></div>
+          <div class="lbl">Pelota</div>
+          <div class="seg" id="bsSeg"><button type="button" data-v="0" aria-pressed="false">Chica</button><button type="button" data-v="1" aria-pressed="true">Normal</button><button type="button" data-v="2" aria-pressed="false">Grande</button></div>
+          <div class="lbl">Rebote en paredes</div>
+          <div class="seg" id="bnSeg"><button type="button" data-v="0" aria-pressed="true">Normal</button><button type="button" data-v="1" aria-pressed="false">Alto</button></div>
         </div>
         <div class="col">
           <div class="lbl">Privacidad</div>
@@ -444,7 +448,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
       <h2 id="overTitle"></h2>
       <p id="overScore"></p>
       <div id="overStats"></div>
-      <div class="row" id="overBtns"><button class="btn" id="again" type="button">Revancha</button><button class="btn ghost" id="toMenu" type="button">Menú</button></div>
+      <div class="row" id="overBtns"><button class="btn" id="again" type="button">Revancha</button><button class="btn ghost" id="toLobby" type="button" hidden>Volver a la sala</button><button class="btn ghost" id="toMenu" type="button">Menú</button></div>
       <p class="sub" id="overMsg"></p>
     </div>
   </div>
@@ -739,7 +743,7 @@ let mode = 'cpu';              // cpu | host | client
 let myName = '', level = 1, nCpu = 1, frames = 0, gTimer = 0, ko = false, kt = 'b', lastGoal = 'b', stepN = 0;
 const score = { b: 0, r: 0 };
 let oTimer = 0, statSaved = false;
-let lim = { mins: 0, goals: 5 }, sd = false, tup = false, finish = false, paused = false, hist = [], gInfo = null, stats = [];
+let lim = { mins: 0, goals: 5, bs: 1, bn: 0 }, WALLE = .55, sd = false, tup = false, finish = false, paused = false, hist = [], gInfo = null, stats = [];
 /* Choque jugador-pelota: más bajo = la pelota queda más pegada al conducirla (HaxBall real ≈ .25). */
 const DRIB = .25;
 try {
@@ -1019,7 +1023,7 @@ function step() {
   }
   let wall = false;
   for (const q of posts) if (collide(ball, q, .6)) wall = true;
-  for (const s of segs) if (hitSeg(ball, s, .55)) wall = true;
+  for (const s of segs) if (hitSeg(ball, s, WALLE)) wall = true;
   const sp = Math.hypot(ball.vx, ball.vy);
   if (sp > MAXV) { ball.vx *= MAXV / sp; ball.vy *= MAXV / sp; }
   if (ko && Math.hypot(ball.x - W / 2, ball.y - H / 2) > 2) ko = false;
@@ -1049,16 +1053,17 @@ function goal(who) {
   beep(523, .12, 'triangle', .07); setTimeout(() => beep(659, .12, 'triangle', .07), 120); setTimeout(() => beep(784, .22, 'triangle', .07), 240);
   vib(60);
 }
+function applyRules() { ball.r = [7, 10, 14][lim.bs] || 10; WALLE = lim.bn ? .85 : .55; }
 function startOT() {
   tup = false; sd = true; frames = 0; kt = Math.random() < .5 ? 'b' : 'r';
   kickoff(); updateClock(); showOT(); beep(523, .25, 'triangle', .08);
 }
 function beginMatch() {
-  score.b = 0; score.r = 0; paused = false; stats = P.map(() => [0, 0, 0]); frames = 0; sd = false; tup = false; finish = false; kt = Math.random() < .5 ? 'b' : 'r';
+  applyRules(); score.b = 0; score.r = 0; paused = false; stats = P.map(() => [0, 0, 0]); frames = 0; sd = false; tup = false; finish = false; kt = Math.random() < .5 ? 'b' : 'r';
   kickoff(); setState('play'); beep(440, .08);
 }
 function startCpu() {
-  mode = 'cpu'; lim = { mins: 3, goals: 5 }; N = nCpu; setMap(nCpu); build(nCpu, nCpu);
+  mode = 'cpu'; lim = { mins: 3, goals: 5, bs: 1, bn: 0 }; N = nCpu; setMap(nCpu); build(nCpu, nCpu);
   for (const p of P) { p.owner = 'bot'; p.label = ''; }
   P[0].owner = 'local'; P[0].label = 'me';
   beginMatch();
@@ -1120,13 +1125,13 @@ zone.addEventListener('pointerdown', e => {
 });
 zone.addEventListener('pointermove', e => { if (!editing && e.pointerId === sid) setStick(e); });
 ['pointerup', 'pointercancel'].forEach(t => zone.addEventListener(t, e => { if (e.pointerId === sid) releaseStick(); }));
-let lastKT = 0;
+let lastKT = 0, lastPasa = 0;
 kickBtn.addEventListener('pointerdown', e => {
   if (editing) return;
   const nT = performance.now();   // doble toque en PATEAR con la pelota lejos = "¡Pasala!"
-  if (room && state === 'play' && nT - lastKT < 380 && nT - lastQ > 1200) {
+  if (room && state === 'play' && nT - lastKT < 380 && nT - lastPasa > 4000 && (ro[myTeam] || []).length >= 2) {   // solo 2v2 y 3v3
     const m = myDisc();
-    if (m && Math.hypot(ball.x - m.x, ball.y - m.y) > 3 * m.r) { lastQ = nT; pres({ qm: [++qN, 0] }); }
+    if (m && Math.hypot(ball.x - m.x, ball.y - m.y) > 4.5 * m.r) { lastPasa = nT; lastQ = nT; pres({ qm: [++qN, 0] }); }
   }
   lastKT = nT;
   kickDown = true; kickBtn.classList.add('on'); try { kickBtn.setPointerCapture(e.pointerId); } catch (x) {}
@@ -1170,7 +1175,7 @@ function localInput() {
 
 /* ---------- Online: el anfitrión simula, los demás mandan su joystick ---------- */
 let room = null, L = null, roomCode = '', ok = new Set(), no = {}, att = {}, pwHash = '', locked = false, attemptN = 0, isPriv = false,
-  cfg = { mins: 3, goals: 5, priv: false, pw: '' }, order = [], ro = { b: [], r: [], s: [] };
+  cfg = { mins: 3, goals: 5, bs: 1, bn: 0, priv: false, pw: '' }, order = [], ro = { b: [], r: [], s: [] };
 let hostSeenAt = 0, joinDeadline = 0, lastPres = null, lastSent = '', lastSentAt = 0, seq = 0, lastRo = '', pickedOnce = false;
 /* anfitrión: equipos asignados, bloqueo, expulsados, ecos de ping; clientes: ping, última foto del anfitrión (para migrar) */
 let asg = {}, tnSeen = {}, teamN = Math.floor(Math.random() * 1e6), teamLock = false, banned = [], echo = {};
@@ -1218,13 +1223,13 @@ const extra = () => ({ lk: teamLock ? 1 : 0, kk: banned, pe: Object.entries(echo
 function hostLobbyPublish(force) {
   ro = computeRoster(); updateMyTeam();
   const j = JSON.stringify([N, ro, [...ok], no, teamLock, banned, lim]);
-  if (j !== lastRo || force) { lastRo = j; pres({ N, ro, cf: [lim.mins, lim.goals], pb: isPriv ? 1 : 0, ok: [...ok], no, ...extra(), s: { seq: ++seq, ph: 'lobby', pz: 0, gi: null } }); advertise(); }
+  if (j !== lastRo || force) { lastRo = j; pres({ N, ro, cf: [lim.mins, lim.goals, lim.bs, lim.bn], pb: isPriv ? 1 : 0, ok: [...ok], no, ...extra(), s: { seq: ++seq, ph: 'lobby', pz: 0, gi: null } }); advertise(); }
   lobbyDirty = true;
 }
 function hostPublish() {
   const pl = [];
   for (const p of P) pl.push(R1(p.x), R1(p.y), R2(p.vx), R2(p.vy), p.in.kick ? 1 : 0);
-  pres({ N, ro, ...extra(), ri: rpId, rv: state === 'replay' ? [skipVotes(), skipNeed()] : 0, s: { seq: ++seq, ph: state, sd: sd ? 1 : 0, ko: ko ? 1 : 0, kt, pz: paused ? 1 : 0, gi: gInfo, st: stats.flat(), sc: [score.b, score.r], f: frames, gt: lastGoal, b: [R1(ball.x), R1(ball.y), R2(ball.vx), R2(ball.vy)], p: pl } });
+  pres({ N, ro, cf: [lim.mins, lim.goals, lim.bs, lim.bn], ...extra(), ri: rpId, rv: state === 'replay' ? [skipVotes(), skipNeed()] : 0, s: { seq: ++seq, ph: state, sd: sd ? 1 : 0, ko: ko ? 1 : 0, kt, pz: paused ? 1 : 0, gi: gInfo, st: stats.flat(), sc: [score.b, score.r], f: frames, gt: lastGoal, b: [R1(ball.x), R1(ball.y), R2(ball.vx), R2(ball.vy)], p: pl } });
 }
 function startOnline() {
   ro = computeRoster(); advertise(false); const me = myLabel(); build(ro.b.length, ro.r.length);
@@ -1323,7 +1328,7 @@ async function connect(code, asHost) {
   roomCode = code; locked = false; attemptN = 0; lastPw = ''; resetNet();
   unPeers = room.onPeers(onPeersChange, () => { if (mode === 'client') tryRejoin(); else leaveRoom('Se cortó la conexión con la sala.'); });
   if (asHost) {
-    mode = 'host'; N = 1; setMap(1); build(1, 1); lim = { mins: cfg.mins, goals: cfg.goals }; isPriv = cfg.priv; pwHash = cfg.priv ? await hashPw(code, cfg.pw) : '';
+    mode = 'host'; N = 1; setMap(1); build(1, 1); lim = { mins: cfg.mins, goals: cfg.goals, bs: cfg.bs, bn: cfg.bn }; isPriv = cfg.priv; pwHash = cfg.priv ? await hashPw(code, cfg.pw) : '';
     pres({ nm: myName, av: avArr(), tm: 'b', h: 1, pid: myPid }); setState('lobby'); setTimeout(() => hostLobbyPublish(true), 150);
   } else {
     mode = 'client'; joinDeadline = performance.now() + 8000;
@@ -1355,7 +1360,7 @@ function applyHost(pr) {
   if (meL && Array.isArray(pr.kk) && pr.kk.includes(meL)) { leaveRoom('El anfitrión te expulsó de la sala.'); return; }
   const s = pr.s; if (!s) return;
   isPriv = pr.pb === 1; teamLock = pr.lk === 1;
-  if (pr.cf) { lim.mins = pr.cf[0]; lim.goals = pr.cf[1]; }
+  if (pr.cf) { lim.mins = pr.cf[0]; lim.goals = pr.cf[1]; lim.bs = pr.cf[2] === undefined ? 1 : pr.cf[2]; lim.bn = pr.cf[3] | 0; applyRules(); }
   if (isPriv && !(Array.isArray(pr.ok) && pr.ok.includes(meL))) { showPw(!!(pr.no && attemptN > 0 && pr.no[meL] === attemptN)); return; }
   if (locked) { locked = false; $('pwBox').hidden = true; }
   lastHP = pr;
@@ -1430,7 +1435,7 @@ function predictBall(p, i) {
     if (d - p.r - ball.r < 4.5) { ball.vx += dx / d * 5; ball.vy += dy / d * 5; pArm = 0; beep(280, .07); vib(10); }
   }
   for (const q of posts) collide(ball, q, .6);
-  for (const sg of segs) hitSeg(ball, sg, .55);
+  for (const sg of segs) hitSeg(ball, sg, WALLE);
   const sp = Math.hypot(ball.vx, ball.vy); if (sp > MAXV) { ball.vx *= MAXV / sp; ball.vy *= MAXV / sp; }
   ball.tx = ball.x; ball.ty = ball.y;
 }
@@ -1544,7 +1549,9 @@ function setPauseUI() {
   $('pzTag').hidden = !(paused && (state === 'play'));
   const h = mode === 'host'; $('hPause').textContent = paused ? 'Reanudar' : 'Pausar';
   $('gear').hidden = !(h && (state === 'play' || state === 'goal'));
-  $('pingTag').hidden = !(mode === 'client' && myPing > 0); $('pingTag').textContent = myPing + ' ms';
+  const pgv = mode === 'client' ? myPing : (mode === 'host' ? Math.max(0, ...peerList().filter(q => !q.isMe).map(q => +q.presence.pn || 0)) : 0);
+  $('pingTag').hidden = !(pgv > 0 && (state === 'play' || state === 'goal' || state === 'replay'));
+  $('pingTag').innerHTML = '<span style="color:' + (pgv < 80 ? '#5fd068' : pgv < 160 ? '#f5c747' : '#ea5a4d') + '">●</span> ' + pgv + ' ms' + (mode === 'host' ? ' (peor)' : '');
 }
 setInterval(() => { if (mode === 'client') setPauseUI(); }, 1000);
 
@@ -1589,11 +1596,11 @@ function setState(s) {
     $('bSub').textContent = goalText() || (who === myTeam ? 'Gol de tu equipo' : 'Gol del rival');
   }
   if (s === 'over') {
-    renderStats(); saveMatchStats(); oTimer = 900;
+    renderStats(); saveMatchStats(); oTimer = 450;
     const won = score.b === score.r ? null : (score.b > score.r ? 'b' : 'r') === myTeam;
     $('overTitle').textContent = won ? '¡Ganaron!' : 'Perdieron'; $('overTitle').style.color = won ? K.blue : K.red;
     $('overScore').textContent = (myTeam === 'b' ? score.b : score.r) + ' - ' + (myTeam === 'b' ? score.r : score.b);
-    $('again').hidden = !isHost(); $('again').textContent = mode === 'cpu' ? 'Revancha' : 'Volver a la sala'; $('toMenu').textContent = mode === 'cpu' ? 'Menú' : 'Salir';
+    $('again').hidden = !isHost(); $('again').textContent = 'Revancha'; $('toLobby').hidden = mode !== 'host'; $('toMenu').textContent = mode === 'cpu' ? 'Menú' : 'Salir';
     $('overMsg').textContent = mode === 'cpu' ? '' : 'Volvés a la sala en unos segundos…';
   }
   if (s === 'lobby') lobbyDirty = true;
@@ -1617,24 +1624,28 @@ const markNet = seg('nNet', 'n', () => N, v => {
 
 $('play').addEventListener('click', startCpu);
 /* Crear sala: duración, goles y privacidad */
-try { const c = JSON.parse(localStorage.getItem('chapitas-cfg') || '{}'); if (c.mins >= 1 && c.mins <= 10) cfg.mins = c.mins; if (c.goals >= 1 && c.goals <= 10) cfg.goals = c.goals; cfg.priv = !!c.priv; } catch (e) {}
+try { const c = JSON.parse(localStorage.getItem('chapitas-cfg') || '{}'); if (c.mins >= 1 && c.mins <= 10) cfg.mins = c.mins; if (c.goals >= 1 && c.goals <= 10) cfg.goals = c.goals; cfg.priv = !!c.priv; cfg.bs = c.bs === 0 || c.bs === 2 ? c.bs : 1; cfg.bn = c.bn ? 1 : 0; } catch (e) {}
 function drawCfg() {
   $('vMin').textContent = cfg.mins + (cfg.mins === 1 ? ' minuto' : ' minutos'); $('vGoal').textContent = cfg.goals + (cfg.goals === 1 ? ' gol' : ' goles');
   document.querySelectorAll('#privSeg button').forEach(b => b.setAttribute('aria-pressed', String((+b.dataset.p === 1) === cfg.priv)));
   $('pwNew').hidden = !cfg.priv;
+  document.querySelectorAll('#bsSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === cfg.bs)));
+  document.querySelectorAll('#bnSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === cfg.bn)));
   $('privHint').textContent = cfg.priv ? 'Aparece en la lista con candado; solo entra quien sepa la contraseña.' : 'Aparece en la lista y entra cualquiera.';
 }
 const bump = (k, d, lo, hi) => { cfg[k] = Math.max(lo, Math.min(hi, cfg[k] + d)); drawCfg(); };
 $('mMin').addEventListener('click', () => bump('mins', -1, 1, 10)); $('pMin').addEventListener('click', () => bump('mins', 1, 1, 10));
 $('mGoal').addEventListener('click', () => bump('goals', -1, 1, 10)); $('pGoal').addEventListener('click', () => bump('goals', 1, 1, 10));
 document.querySelectorAll('#privSeg button').forEach(b => b.addEventListener('click', () => { cfg.priv = +b.dataset.p === 1; drawCfg(); if (cfg.priv) $('pwNew').focus(); }));
+document.querySelectorAll('#bsSeg button').forEach(b => b.addEventListener('click', () => { cfg.bs = +b.dataset.v; drawCfg(); }));
+document.querySelectorAll('#bnSeg button').forEach(b => b.addEventListener('click', () => { cfg.bn = +b.dataset.v; drawCfg(); }));
 $('create').addEventListener('click', () => { setMsg(''); drawCfg(); $('createBox').hidden = false; });
 $('cancelCreate').addEventListener('click', () => { $('createBox').hidden = true; });
 $('doCreate').addEventListener('click', () => {
   const pw = $('pwNew').value.trim();
   if (cfg.priv && pw.length < 2) { $('privHint').textContent = 'Escribí una contraseña de al menos 2 caracteres.'; return; }
   cfg.pw = cfg.priv ? pw : '';
-  try { localStorage.setItem('chapitas-cfg', JSON.stringify({ mins: cfg.mins, goals: cfg.goals, priv: cfg.priv })); } catch (e) {}
+  try { localStorage.setItem('chapitas-cfg', JSON.stringify({ mins: cfg.mins, goals: cfg.goals, bs: cfg.bs, bn: cfg.bn, priv: cfg.priv })); } catch (e) {}
   $('createBox').hidden = true; $('pwNew').value = '';
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c = '';
   for (let i = 0; i < 4; i++) c += abc[Math.floor(Math.random() * abc.length)];
@@ -1667,7 +1678,8 @@ $('quit').addEventListener('click', () => {
 $('zIn').addEventListener('click', () => { ui.zm = Math.min(150, ui.zm + 10); saveUi(); toast('Zoom ' + ui.zm + '%'); });
 $('zOut').addEventListener('click', () => { ui.zm = Math.max(60, ui.zm - 10); saveUi(); toast('Zoom ' + ui.zm + '%'); });
 $('toMenu').addEventListener('click', () => { if (mode === 'cpu') setState('menu'); else leaveRoom(''); });
-$('again').addEventListener('click', () => { if (mode === 'cpu') startCpu(); else lobbyBack(); });
+$('again').addEventListener('click', () => { if (mode === 'cpu') startCpu(); else if (mode === 'host' && (ro.b || []).length && (ro.r || []).length) { startOnline(); hostPublish(); } });
+$('toLobby').addEventListener('click', () => { if (mode === 'host') lobbyBack(); });
 /* Panel del anfitrión durante la partida */
 function drawHost() {
   $('bV').textContent = score.b; $('rV').textContent = score.r; $('hPause').textContent = paused ? 'Reanudar' : 'Pausar';
@@ -1806,7 +1818,7 @@ function renderLobby() {
   const can = (ro.b || []).length > 0 && (ro.r || []).length > 0;
   $('start').disabled = !can;
   $('lobbyMsg').textContent = host ? (can ? 'Listo para empezar.' : 'Hace falta al menos 1 jugador en cada equipo.') : 'Empieza cuando el anfitrión lo decida.';
-  $('cfgInfo').textContent = (lim.mins ? lim.mins + ' min' : 'Sin tiempo') + ' · a ' + lim.goals + ' goles · ' + (isPriv ? 'Privada' : 'Pública');
+  $('cfgInfo').textContent = (lim.mins ? lim.mins + ' min' : 'Sin tiempo') + ' · a ' + lim.goals + ' goles · ' + (isPriv ? 'Privada' : 'Pública') + (lim.bs !== 1 ? ' · Pelota ' + (lim.bs === 0 ? 'chica' : 'grande') : '') + (lim.bn ? ' · Rebote alto' : '');
   markNet();
   $('hostRow').hidden = !host; $('lockT').textContent = teamLock ? 'Desbloquear equipos' : 'Bloquear equipos';
   $('goB').disabled = $('goR').disabled = $('goS').disabled = teamLock && !host;
