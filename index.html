@@ -320,7 +320,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
           <div id="pubList" class="publist"></div>
         </div>
       </div>
-      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 14 · 005a</p>
+      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 15 · c1cb</p>
       <button class="btn ghost" id="statsBtn" type="button" style="margin-top:10px;width:auto;padding:8px 22px;font-size:14px">Estadísticas</button>
     </div>
   </div>
@@ -495,7 +495,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
   class Room {
     constructor(code, PeerCtor) {
       this.code = code; this.entryId = 'chapitas-' + code.toLowerCase(); this.mk = PeerCtor || mkPeer;
-      this.subs = new Set(); this.errs = new Set(); this.pr = {}; this.others = new Map(); this.pending = new Set();
+      this.subs = new Set(); this.errs = new Set(); this.pr = {}; this.qn = 0; this.others = new Map(); this.pending = new Set();
       this.peer = null; this.entry = null; this.claiming = false; this.closed = false; this.label = ''; this.q = false;
       this.meObj = null; this.tick = null; this.lastClaim = 0; this.unavail = false; this.dg = { ice: '-', h: 0, s: 0, r: 0, err: '', open: 0 };
     }
@@ -549,7 +549,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
     dial(id, entry) {
       if (this.closed || !this.peer || id === this.label || this.pending.has(id) || (!entry && this.others.has(id))) return;
       this.pending.add(id); setTimeout(() => this.pending.delete(id), 8000);
-      let c; try { c = this.peer.connect(id, { reliable: true, serialization: 'json' }); } catch (e) { return; }
+      let c; try { c = this.peer.connect(id, { reliable: false, serialization: 'json' })   /* reliable:false = canal SIN orden: un paquete perdido no frena a los que vienen detrás */; } catch (e) { return; }
       this.adopt(c);
     }
     hook(conn, n) {
@@ -585,7 +585,12 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
       } else {
         const id = conn.__id, e = id && this.others.get(id); if (!e || e.conn !== conn) return;
         e.last = Date.now();
-        if (d.t === 'p' && isObj(d.p)) { e.presence = merge(e.presence, d.p); e.obj = null; this.notify(); }
+        if (d.t === 'p' && isObj(d.p)) {
+          let p = d.p; const q = +d.q || 0;
+          if (q && q < (e.lq || 0)) { if ('s' in p) return; if ('i' in p) { p = { ...p }; delete p.i; } }   // llegó tarde y desordenado: se descarta lo viejo
+          if (q > (e.lq || 0)) e.lq = q;
+          e.presence = merge(e.presence, p); e.obj = null; this.notify();
+        }
         else if (d.t === 'bye') this.remove(id);
       }
     }
@@ -609,7 +614,11 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
     }
     presence(patch) {
       this.pr = merge(this.pr, patch || {});
-      for (const e of this.others.values()) if (e.conn.open) { try { e.conn.send({ t: 'p', p: patch }); } catch (x) {} }
+      const q = ++this.qn, snap = patch && ('s' in patch || 'i' in patch);
+      for (const e of this.others.values()) if (e.conn.open) {
+        const dc = e.conn.dataChannel; if (snap && dc && dc.bufferedAmount > 24000) continue;   // cola llena: mejor saltear este estado que acumular lag
+        try { e.conn.send({ t: 'p', p: patch, q }); } catch (x) {}
+      }
       this.notify(); return Promise.resolve();
     }
     leave() {
@@ -1375,7 +1384,7 @@ function applyHost(pr) {
   const wasSd = sd; sd = !!s.sd; ko = !!s.ko; kt = s.kt || 'b'; frames = s.f || 0; lastGoal = s.gt || 'b';
   paused = !!s.pz; gInfo = Array.isArray(s.gi) ? s.gi : null;
   if (Array.isArray(s.st)) { stats = []; for (let i = 0; i + 2 < s.st.length; i += 3) stats.push([s.st[i], s.st[i + 1], s.st[i + 2]]); }
-  if (s.b) setEnt(ball, s.b[0], s.b[1], s.b[2], s.b[3], 0);
+  if (s.b) { hostBall = { x: s.b[0], y: s.b[1], vx: s.b[2], vy: s.b[3], t: performance.now() }; setEnt(ball, s.b[0], s.b[1], s.b[2], s.b[3], 0); }
   const me = P.find(p => p.label !== '' && p.label === meL), pred = state === 'play' && s.ph === 'play' && !paused;
   if (s.p) for (let k = 0; k < P.length; k++) {
     const o = k * 5; if (s.p.length <= o + 4) continue;
@@ -1388,7 +1397,7 @@ function applyHost(pr) {
   if (sd && !wasSd && s.ph === 'play') { showOT(); beep(523, .25, 'triangle', .08); }
   setPauseUI(); updateClock(); updateHud();
 }
-let bLoc = 0, pArm = 0, pLatch = false, kSeq = 0, prevK = false;
+let bLoc = 0, pArm = 0, pLatch = false, kSeq = 0, prevK = false, hostBall = null, lastKickT = 0;
 function setEnt(e, x, y, vx, vy, k) {
   if (e === ball && bLoc > 0) return;
   e.tx = x; e.ty = y; e.vx = vx; e.vy = vy; e.in = k ? { ix: 0, iy: 0, mag: 0, kick: true } : ZIN;
@@ -1408,6 +1417,7 @@ function predictStep() {
   const p = myDisc(); if (!p) return;
   const i = localInput(), a = (i.kick ? .07 : .1) * i.mag; p.in = i;
   p.vx += i.ix * a; p.vy += i.iy * a; p.x += p.vx; p.y += p.vy; p.vx *= p.damp; p.vy *= p.damp;
+  for (const o of P) if (o !== p) { const g = { x: o.x, y: o.y, vx: o.vx, vy: o.vy, r: o.r, im: o.im }; collide(p, g, .5); }   // no atravesar a los demás discos mientras llega la respuesta del anfitrión
   for (const q of posts) collide(p, q, .5);
   if (ko) koClamp(p);
   clampPlayer(p); p.tx = p.x; p.ty = p.y;
@@ -1422,7 +1432,7 @@ function predictBall(p, i) {
   if (bLoc <= 0) return;
   ball.x += ball.vx; ball.y += ball.vy; ball.vx *= ball.damp; ball.vy *= ball.damp;
   collide(p, ball, DRIB);
-  if (i.kick && !pLatch) pArm = 10; pLatch = !!i.kick;
+  if (i.kick && !pLatch) { pArm = 10; lastKickT = performance.now(); } pLatch = !!i.kick;
   if (pArm > 0) {
     pArm--;
     const dx = ball.x - p.x, dy = ball.y - p.y, d = Math.hypot(dx, dy) || 1;
@@ -1431,6 +1441,12 @@ function predictBall(p, i) {
   for (const q of posts) collide(ball, q, .6);
   for (const sg of segs) hitSeg(ball, sg, .55);
   const sp = Math.hypot(ball.vx, ball.vy); if (sp > MAXV) { ball.vx *= MAXV / sp; ball.vy *= MAXV / sp; }
+  /* Una vez que el anfitrión ya vio tu patada, la pelota va acercándose a la suya (si no, se corrige de golpe al final). */
+  const hb = hostBall, pg = myPing || 80;
+  if (hb && hb.t > lastKickT + pg + 60 && performance.now() - hb.t < 200) {
+    const ow = Math.min(12, pg / 33), ex = hb.x + hb.vx * ow, ey = hb.y + hb.vy * ow, err = Math.hypot(ball.x - ex, ball.y - ey), k = err > 60 ? .3 : err > 18 ? .1 : .03;
+    ball.x += (ex - ball.x) * k; ball.y += (ey - ball.y) * k; ball.vx += (hb.vx - ball.vx) * k; ball.vy += (hb.vy - ball.vy) * k;
+  }
   ball.tx = ball.x; ball.ty = ball.y;
 }
 function smooth() {
