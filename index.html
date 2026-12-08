@@ -5,7 +5,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="HaxBall Mobile">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
-<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<style>:root{color-scheme:light}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>HaxBall Mobile</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,10 +31,9 @@ html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: non
 body {
   background: var(--bg); color: var(--ink); font-family: var(--font-body);
   -webkit-user-select: none; user-select: none;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
-#stage { position: relative; width: 100%; height: 100%; }
+/* Pantalla completa: solo se respeta la zona segura del lado del notch (variables puestas por JS). */
+#stage { position: relative; margin: var(--st, 0px) var(--sr, 0px) 0 var(--sl, 0px); height: calc(100% - var(--st, 0px)); }
 canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 button, input { font-family: inherit; }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
@@ -50,11 +49,11 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .name { font-weight: 700; font-size: 11px; letter-spacing: .1em; color: var(--ink-dim); font-family: var(--font-body); }
 #clock { font-family: var(--font-body); font-weight: 700; font-size: 13px; color: var(--ink-dim); min-width: 3.4ch; text-align: center; font-variant-numeric: tabular-nums; }
 #quit {
-  position: absolute; top: 6px; right: 0; z-index: 3; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+  position: absolute; top: 6px; right: 8px; z-index: 3; padding: 7px 12px; border-radius: 999px; cursor: pointer;
   background: var(--panel); color: var(--ink-dim); border: 0; font-weight: 700; font-size: 12px;
 }
 
-#gear { position: absolute; top: 6px; right: 62px; z-index: 3; padding: 7px 12px; border-radius: 999px; cursor: pointer; background: var(--accent); color: var(--outline); border: 0; font-weight: 800; font-size: 12px; }
+#gear { position: absolute; top: 6px; right: 70px; z-index: 3; padding: 7px 12px; border-radius: 999px; cursor: pointer; background: var(--accent); color: var(--outline); border: 0; font-weight: 800; font-size: 12px; }
 #qBtn { position: absolute; top: 44px; left: 8px; z-index: 3; padding: 6px 12px; border-radius: 999px; cursor: pointer; background: var(--panel); color: var(--ink); border: 1px solid rgba(238, 243, 230, .25); font-weight: 800; font-size: 12px; }
 #qPanel { position: absolute; top: 76px; left: 8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; width: min(78%, 360px); padding: 8px; border-radius: 12px; background: var(--panel); border: 1px solid rgba(238, 243, 230, .2); }
 #qPanel button { padding: 8px 12px; border-radius: 999px; border: 0; cursor: pointer; background: var(--accent); color: var(--outline); font-weight: 800; font-size: 13px; }
@@ -140,7 +139,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   padding: 8px 14px; border-radius: 10px; background: var(--panel); font-size: 13px; font-weight: 700; text-align: center;
 }
 
-.overlay { position: absolute; inset: 0; z-index: 6; display: flex; padding: 12px; overflow: auto; background: rgba(26, 33, 28, .86); }
+.overlay { position: absolute; inset: 0; z-index: 6; display: flex; padding: calc(12px + var(--st, 0px)) calc(12px + var(--sr, 0px)) 12px calc(12px + var(--sl, 0px)); overflow: auto; background: rgba(26, 33, 28, .86); }
 .panel {
   width: min(100%, 380px); margin: auto; padding: 20px 22px; text-align: center;
   background: var(--panel); border: 1px solid rgba(238, 243, 230, .16); border-radius: 16px;
@@ -321,7 +320,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
           <div id="pubList" class="publist"></div>
         </div>
       </div>
-      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 13 · 20f9</p>
+      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 14 · 005a</p>
       <button class="btn ghost" id="statsBtn" type="button" style="margin-top:10px;width:auto;padding:8px 22px;font-size:14px">Estadísticas</button>
     </div>
   </div>
@@ -684,6 +683,17 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
 'use strict';
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+/* Zonas seguras (notch): solo se reserva el lado del notch; el otro lado y el fondo usan toda la pantalla. */
+const saProbe = document.createElement('div');
+saProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+document.body.appendChild(saProbe);
+function safeAreas() {
+  const c = getComputedStyle(saProbe), t = parseFloat(c.paddingTop) || 0, l = parseFloat(c.paddingLeft) || 0, r = parseFloat(c.paddingRight) || 0;
+  const o = typeof window.orientation === 'number' ? window.orientation : 0, land = innerWidth > innerHeight;
+  const sl = land && o === -90 ? 0 : l, sr = land && o === 90 ? 0 : r, d = document.documentElement.style;   // o=90: notch a la izquierda
+  d.setProperty('--sl', sl + 'px'); d.setProperty('--sr', sr + 'px'); d.setProperty('--st', t + 'px');
+}
+safeAreas(); addEventListener('orientationchange', () => setTimeout(safeAreas, 120));
 const cs = getComputedStyle(document.documentElement);
 const tok = n => cs.getPropertyValue(n).trim();
 const K = {
@@ -1110,8 +1120,15 @@ zone.addEventListener('pointerdown', e => {
 });
 zone.addEventListener('pointermove', e => { if (!editing && e.pointerId === sid) setStick(e); });
 ['pointerup', 'pointercancel'].forEach(t => zone.addEventListener(t, e => { if (e.pointerId === sid) releaseStick(); }));
+let lastKT = 0;
 kickBtn.addEventListener('pointerdown', e => {
   if (editing) return;
+  const nT = performance.now();   // doble toque en PATEAR con la pelota lejos = "¡Pasala!"
+  if (room && state === 'play' && nT - lastKT < 380 && nT - lastQ > 1200) {
+    const m = myDisc();
+    if (m && Math.hypot(ball.x - m.x, ball.y - m.y) > 3 * m.r) { lastQ = nT; pres({ qm: [++qN, 0] }); }
+  }
+  lastKT = nT;
   kickDown = true; kickBtn.classList.add('on'); try { kickBtn.setPointerCapture(e.pointerId); } catch (x) {}
   e.preventDefault();
 });
@@ -1818,6 +1835,7 @@ function renderLobby() {
 /* ---------- Dibujo ---------- */
 let vw = 0, vh = 0, dpr = 1, scale = 1, cx = 0, cy = 0, aL = 1, aS = 1;
 function resize() {
+  safeAreas();
   const r = stage.getBoundingClientRect();
   vw = r.width; vh = r.height; dpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
