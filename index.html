@@ -320,7 +320,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
           <div id="pubList" class="publist"></div>
         </div>
       </div>
-      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 15 · c1cb</p>
+      <p id="msg"></p><p class="sub" style="font-size:11px;margin:2px 0 0;opacity:.6">Versión 16 · 723a</p>
       <button class="btn ghost" id="statsBtn" type="button" style="margin-top:10px;width:auto;padding:8px 22px;font-size:14px">Estadísticas</button>
     </div>
   </div>
@@ -495,7 +495,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
   class Room {
     constructor(code, PeerCtor) {
       this.code = code; this.entryId = 'chapitas-' + code.toLowerCase(); this.mk = PeerCtor || mkPeer;
-      this.subs = new Set(); this.errs = new Set(); this.pr = {}; this.qn = 0; this.others = new Map(); this.pending = new Set();
+      this.subs = new Set(); this.errs = new Set(); this.pr = {}; this.others = new Map(); this.pending = new Set();
       this.peer = null; this.entry = null; this.claiming = false; this.closed = false; this.label = ''; this.q = false;
       this.meObj = null; this.tick = null; this.lastClaim = 0; this.unavail = false; this.dg = { ice: '-', h: 0, s: 0, r: 0, err: '', open: 0 };
     }
@@ -549,7 +549,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
     dial(id, entry) {
       if (this.closed || !this.peer || id === this.label || this.pending.has(id) || (!entry && this.others.has(id))) return;
       this.pending.add(id); setTimeout(() => this.pending.delete(id), 8000);
-      let c; try { c = this.peer.connect(id, { reliable: false, serialization: 'json' })   /* reliable:false = canal SIN orden: un paquete perdido no frena a los que vienen detrás */; } catch (e) { return; }
+      let c; try { c = this.peer.connect(id, { reliable: true, serialization: 'json' }); } catch (e) { return; }
       this.adopt(c);
     }
     hook(conn, n) {
@@ -585,12 +585,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
       } else {
         const id = conn.__id, e = id && this.others.get(id); if (!e || e.conn !== conn) return;
         e.last = Date.now();
-        if (d.t === 'p' && isObj(d.p)) {
-          let p = d.p; const q = +d.q || 0;
-          if (q && q < (e.lq || 0)) { if ('s' in p) return; if ('i' in p) { p = { ...p }; delete p.i; } }   // llegó tarde y desordenado: se descarta lo viejo
-          if (q > (e.lq || 0)) e.lq = q;
-          e.presence = merge(e.presence, p); e.obj = null; this.notify();
-        }
+        if (d.t === 'p' && isObj(d.p)) { e.presence = merge(e.presence, d.p); e.obj = null; this.notify(); }
         else if (d.t === 'bye') this.remove(id);
       }
     }
@@ -614,11 +609,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 2
     }
     presence(patch) {
       this.pr = merge(this.pr, patch || {});
-      const q = ++this.qn, snap = patch && ('s' in patch || 'i' in patch);
-      for (const e of this.others.values()) if (e.conn.open) {
-        const dc = e.conn.dataChannel; if (snap && dc && dc.bufferedAmount > 24000) continue;   // cola llena: mejor saltear este estado que acumular lag
-        try { e.conn.send({ t: 'p', p: patch, q }); } catch (x) {}
-      }
+      for (const e of this.others.values()) if (e.conn.open) { try { e.conn.send({ t: 'p', p: patch }); } catch (x) {} }
       this.notify(); return Promise.resolve();
     }
     leave() {
@@ -1441,12 +1432,6 @@ function predictBall(p, i) {
   for (const q of posts) collide(ball, q, .6);
   for (const sg of segs) hitSeg(ball, sg, .55);
   const sp = Math.hypot(ball.vx, ball.vy); if (sp > MAXV) { ball.vx *= MAXV / sp; ball.vy *= MAXV / sp; }
-  /* Una vez que el anfitrión ya vio tu patada, la pelota va acercándose a la suya (si no, se corrige de golpe al final). */
-  const hb = hostBall, pg = myPing || 80;
-  if (hb && hb.t > lastKickT + pg + 60 && performance.now() - hb.t < 200) {
-    const ow = Math.min(12, pg / 33), ex = hb.x + hb.vx * ow, ey = hb.y + hb.vy * ow, err = Math.hypot(ball.x - ex, ball.y - ey), k = err > 60 ? .3 : err > 18 ? .1 : .03;
-    ball.x += (ex - ball.x) * k; ball.y += (ey - ball.y) * k; ball.vx += (hb.vx - ball.vx) * k; ball.vy += (hb.vy - ball.vy) * k;
-  }
   ball.tx = ball.x; ball.ty = ball.y;
 }
 function smooth() {
